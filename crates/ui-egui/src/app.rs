@@ -159,6 +159,13 @@ impl FigApp {
         }
     }
 
+    /// Whether a prototype is playing: presented in the full window or a window that only
+    /// presents, or in the preview pane (over the canvas or in a window of its own). Widget timers
+    /// then wait unless they asked not to.
+    pub(crate) fn presenting_prototype(&self) -> bool {
+        self.ui.present.is_some() || self.ui.preview.is_some() || self.ui.view_only.is_some()
+    }
+
     /// Draw the whole UI: the main window (the other windows draw themselves).
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         #[cfg(not(target_arch = "wasm32"))]
@@ -184,6 +191,12 @@ impl FigApp {
         }
         windows::begin(self, &ctx);
         let (files, prefs) = (self.session.docs.len(), self.session.prefs.clone());
+        // Widget timers that are due call their plugins back before the frame draws what they
+        // redrew; a presentation (the full window, or the preview pane over the canvas or in a
+        // window of its own) fires only those that asked to. Wake for the next one.
+        if let (_, Some(wait)) = self.session.widget_timers_tick(self.presenting_prototype()) {
+            ctx.request_repaint_after(wait);
+        }
         self.frame(ui);
         windows::quit_key(&ctx);
         windows::settle(self, &ctx, files);
