@@ -90,14 +90,28 @@ impl Presenter {
         did
     }
 
-    /// Run the widget clicks the player took: each calls its plugin back on the player's copy (the
-    /// prototype's own state of the widget), as on the canvas but without touching the file.
-    /// Returns what went wrong, for a toast.
+    /// Run the widget clicks the player took and the values typed into widgets' fields, in the
+    /// order they happened: each calls its plugin back on the player's copy (the prototype's own
+    /// state of the widget), as on the canvas but without touching the file. Returns what went
+    /// wrong, for a toast.
     pub fn click_widgets(&mut self, s: &figcraft_engine::Session) -> Option<String> {
         let mut error = None;
-        for (id, target) in std::mem::take(&mut self.widget_clicks) {
+        for ev in std::mem::take(&mut self.widget_events) {
             let Some(doc) = self.design.clone() else { break };
-            match figcraft_engine::widgets::click_on(s, doc, id, &target) {
+            let done = match &ev {
+                super::WidgetEvent::Click(id, target) => figcraft_engine::widgets::click_on(s, doc, *id, target),
+                super::WidgetEvent::Text(layer, value) => figcraft_engine::widgets::set_text_on(s, doc, *layer, value),
+                super::WidgetEvent::Edit(w, field, nth) => {
+                    // The field as its widget is now: typing in what an earlier callback removed
+                    // starts nowhere.
+                    let shown = self.doc.as_ref();
+                    if let Some((d, layer)) = shown.and_then(|d| Some((d, figcraft_engine::widgets::field_layer(d, (*w, field, *nth))?))) {
+                        self.field_edit = Some(super::FieldEdit::new(d, layer));
+                    }
+                    continue;
+                }
+            };
+            match done {
                 Ok((d, _)) => {
                     self.design = Some(d);
                     self.relayout();
