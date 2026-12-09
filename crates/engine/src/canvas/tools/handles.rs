@@ -41,14 +41,59 @@ pub fn anchor_name(a: (u8, u8)) -> &'static str {
 /// (#362); a frame without such a fill is looked through to what is behind it. Dark means white
 /// reads better on it than black (`Color::is_dark`: `#757575` is dark, `#767676` is light).
 pub(crate) fn on_dark_background(doc: &Document, parent: NodeId) -> bool {
-    std::iter::once(parent)
-        .chain(doc.ancestors(parent))
-        .filter_map(|id| doc.node(id))
-        .find_map(|n| match &n.kind {
-            NodeKind::Page { background, .. } => Some(background.is_dark()),
-            _ => n.fills.iter().rev().find(|p| p.visible).and_then(|p| p.solid_color()).filter(|c| c.a >= 0.5).map(|c| c.is_dark()),
-        })
-        .unwrap_or(false)
+    background_color(doc, parent).is_some_and(|c| c.is_dark())
+}
+
+/// The colour behind what is drawn in `parent`, by the rule of [`on_dark_background`]; None when
+/// nothing on the way out to the page has a solid colour.
+fn background_color(doc: &Document, parent: NodeId) -> Option<figcraft_color::Color> {
+    std::iter::once(parent).chain(doc.ancestors(parent)).filter_map(|id| doc.node(id)).find_map(|n| match &n.kind {
+        NodeKind::Page { background, .. } => Some(*background),
+        _ => n.fills.iter().rev().find(|p| p.visible).and_then(|p| p.solid_color()).filter(|c| c.a >= 0.5),
+    })
+}
+
+/// How far apart (in OKLab, lightness 0 to 1) a fill and the background behind it must be for
+/// text in that fill to show. Not measured against another app: a new shape's grey is 0.08 from
+/// a new page's colour and 0.11 from white, while a bright green or yellow on white, low in
+/// contrast but plainly seen, is 0.2 or more.
+const SEEN_DIFFERENCE: f32 = 0.15;
+
+/// The distance between two opaque colours in OKLab.
+fn oklab_distance(a: figcraft_color::Color, b: figcraft_color::Color) -> f32 {
+    let lab = |c: figcraft_color::Color| {
+        let o = figcraft_color::Oklch::from_color(c);
+        let h = o.h.to_radians();
+        [o.l, o.c * h.cos(), o.c * h.sin()]
+    };
+    let (a, b) = (lab(a), lab(b));
+    a.iter().zip(&b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>().sqrt()
+}
+
+/// Whether text painted with `fills` shows in `parent`: the visible fills, laid bottom to top over
+/// the background (white when none is found) as they draw, come out [`SEEN_DIFFERENCE`] or more
+/// away from it. A fill drawn at no opacity adds nothing (it isn't drawn); one that isn't a solid
+/// colour (a gradient, an image) is taken to show unless an opaque solid drawn normally above it
+/// covers it. No fill drawn: no. Text on a path takes the fills of the shape it goes onto by this
+/// test: a shape's fill is often about the colour of the page behind it (a new shape's grey on a
+/// light page), and text in it could not be seen (#3352).
+pub(crate) fn fills_show_on(doc: &Document, parent: NodeId, fills: &[figcraft_color::Paint]) -> bool {
+    let bg = background_color(doc, parent).map_or(figcraft_color::Color::WHITE, |b| b.with_alpha(1.0));
+    let mut shown = bg;
+    // A gradient or image is drawn and nothing above has covered it yet.
+    let mut uncovered = false;
+    for p in fills.iter().filter(|p| p.visible && p.opacity > 0.0) {
+        match p.solid_color() {
+            Some(c) => {
+                if c.a >= 1.0 && p.blend == figcraft_color::BlendMode::Normal {
+                    uncovered = false;
+                }
+                shown = shown.lerp(c.with_alpha(1.0), c.a);
+            }
+            None => uncovered = true,
+        }
+    }
+    uncovered || oklab_distance(shown, bg) >= SEEN_DIFFERENCE
 }
 
 /// The fill new text takes to be readable where it is drawn, in `parent`: white on a dark
