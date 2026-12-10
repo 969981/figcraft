@@ -84,6 +84,9 @@ pub(crate) struct Step {
     taken: BTreeSet<Target>,
     /// Nodes others created again after this step (by their undo): it never deletes them.
     taken_nodes: BTreeSet<NodeId>,
+    /// The pages shown when the step was made and right after it, in that order (the app says,
+    /// see [`Client::note_step_pages`](crate::Client::note_step_pages)); empty until then.
+    pub origin: Vec<NodeId>,
 }
 
 /// What `changes` (a batch that turned `pre` into `post`) wrote, oriented `[pre, post]`; with
@@ -141,6 +144,7 @@ impl Step {
             nodes,
             taken: BTreeSet::new(),
             taken_nodes: BTreeSet::new(),
+            origin: Vec::new(),
             in_flight: None,
         })
     }
@@ -229,6 +233,48 @@ impl Step {
                 self.taken_nodes.insert(*id);
             }
         }
+    }
+
+    /// The layers the step changed: those it wrote and those it created or deleted.
+    fn layers(&self) -> BTreeSet<NodeId> {
+        let written = self.writes.keys().filter_map(|t| match t {
+            Target::Node(id, _) => Some(*id),
+            _ => None,
+        });
+        written.chain(self.nodes.keys().copied()).collect()
+    }
+
+    /// The pages in `doc` the layers the step changed are on; a layer `doc` doesn't have counts
+    /// on the page of the parent the step would bring it back under.
+    pub fn pages(&self, doc: &figcraft_doc::Document) -> BTreeSet<NodeId> {
+        let page_in = |mut id: NodeId| {
+            for _ in 0..=self.nodes.len() {
+                if let Some(p) = doc.page_of(id) {
+                    return Some(p);
+                }
+                id = self.nodes.get(&id)?.iter().flatten().find_map(|c| match c {
+                    Change::Create { parent: Some(p), .. } => Some(*p),
+                    _ => None,
+                })?;
+            }
+            None
+        };
+        self.layers().into_iter().filter_map(page_in).collect()
+    }
+
+    /// The pages the step belongs to, the first of them that is left, when none of the pages of
+    /// [`pages`](Self::pages) is (a deleted page): the one shown when it was made, then the one
+    /// shown right after it. None for a step that changed no layer (a style, a variable): that
+    /// belongs to every page.
+    pub fn fallback_pages(&self) -> &[NodeId] {
+        if self.layers().is_empty() { &[] } else { &self.origin }
+    }
+
+    /// Whether the two steps changed nothing in common (no layer, no file-wide value), so either
+    /// can be undone or redone without the other.
+    pub fn independent_of(&self, other: &Step) -> bool {
+        let file = |s: &Step| s.writes.keys().filter(|t| !matches!(t, Target::Node(..))).cloned().collect::<BTreeSet<_>>();
+        self.layers().is_disjoint(&other.layers()) && file(self).is_disjoint(&file(other))
     }
 
     /// The batches since this step are unknown (a reconnect brought a snapshot): every target

@@ -667,6 +667,22 @@ whatever FigCraft's settings say, as above.
   ends the preview first, so running the command for real commits it as one undo step.
 - Every mutation is one undo step (`batch` makes several one step). A failing command leaves the
   document as it was.
+- The `undo` and `redo` tools work on the file's whole history, on whichever page a step was
+  made, and show that page. The commands `edit.undo` / `edit.redo`, which Cmd/Ctrl+Z and the Edit
+  menu run, work on the page shown by default and stay on it. They take back the newest step
+  that changed layers on that page, on its own when steps on other pages came after it (those
+  stay). What a step changes in the file besides its layers (an image placed on a page) is part
+  of that page's step; a step whose pages are gone (a page deleted from the pages list, the
+  opening page too) belongs to the page shown when it was made, or, when that was the page
+  deleted, to the page shown right after it; a step that only changed the
+  file (a style, a variable, a setting, the page it opens on) belongs to every page. A step that changed styles, variables or settings goes back
+  only after the later steps. With nothing to take back they return
+  `{undone: false, elsewhere: {id, name, after}}` (`redone` for redo): the page the file's next
+  step is on, or with `after: true` the page of a later step that has to be undone (or redone)
+  first. Every image a layer uses stays in the file, whichever steps are undone or redone in
+  which order. In a live session the same goes
+  for your own steps, and the page shown never becomes a divider.
+  `scope: "file"` gives them the file's history.
 - Programmatic calls never open dialogs.
 - Verify your work: `inspect_document` / `get_node` for numbers, `screenshot` for pixels.
 
