@@ -21,6 +21,12 @@ Rust crate dependencies keep their own licenses (MIT, Apache-2.0, BSD, ISC, Zlib
 default fonts, CDLA-Permissive-2.0 for the root certificate list webpki-roots compiles in, and
 similar permissive licenses); see each crate's metadata.
 
+The Windows DX12 window-presentation fix uses wgpu-hal 30.0.1 and its related
+internal crates from https://github.com/storytold/wgpu, a fork of gfx-rs/wgpu,
+under MIT OR Apache-2.0. The pinned revision is in Cargo.toml, and the source
+and upstream license files are at https://github.com/storytold/wgpu/tree/a2b0df8059c81f88c75323faab12f1822324a767.
+The patch is tracked in https://github.com/storytold/wgpu/pull/1.
+
 Linux Wayland window decorations
 -------------------------------
 sctk-adwaita 0.10.1 (https://github.com/PolyMeilex/sctk-adwaita,

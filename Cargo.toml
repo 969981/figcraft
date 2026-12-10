@@ -264,3 +264,13 @@ winit = { git = "https://github.com/storytold/winit.git", rev = "3fd7ae64762f82a
 # craft-libs' vendored krilla 0.8.2: decoded PNGs are capped at 1 GiB and reserved fallibly, and a
 # panic while drawing unwinds without aborting.
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "31eba2aca48c77f0cfbba05ad3acabdca0286f42" }
+
+# TODO(wgpu-hal > 30.0.1): remove after an upstream release supports non-stretch
+# DX12 HWND presentation, and FigCraft verifies it (gfx-rs/wgpu#10196).
+# Depends on storytold/wgpu#1. Keep wgpu-hal and its internal path dependencies
+# on one source so the crate graph uses the same types.
+wgpu-hal = { git = "https://github.com/storytold/wgpu", rev = "a2b0df8059c81f88c75323faab12f1822324a767" }
+wgpu-types = { git = "https://github.com/storytold/wgpu", rev = "a2b0df8059c81f88c75323faab12f1822324a767" }
+wgpu-naga-bridge = { git = "https://github.com/storytold/wgpu", rev = "a2b0df8059c81f88c75323faab12f1822324a767" }
+naga = { git = "https://github.com/storytold/wgpu", rev = "a2b0df8059c81f88c75323faab12f1822324a767" }
+naga-types = { git = "https://github.com/storytold/wgpu", rev = "a2b0df8059c81f88c75323faab12f1822324a767" }
